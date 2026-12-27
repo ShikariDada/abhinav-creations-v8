@@ -11,7 +11,7 @@
   const themeBtn = $('#theme-btn'), themeMeta = $('#theme-meta');
   let activeVT = null, fallbackTimer = 0, prewarmed = false;
   const setMetaTheme = (dark) => {
-    if (themeMeta) themeMeta.content = dark ? '#171512' : '#F6F1E7';
+    if (themeMeta) themeMeta.content = dark ? '#120F0D' : '#FBF8F3';
   };
   function updateSwatches() {
     const style=getComputedStyle(doc);
@@ -27,7 +27,7 @@
       themeBtn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
     }
   };
-  syncThemeUI(doc.dataset.theme === 'dark' ? 'dark' : 'light');
+  syncThemeUI(doc.dataset.theme === 'light' ? 'light' : 'dark');
   const releaseVTState = (dark) => {
     doc.classList.remove('vt-active');
     prewarmed = false;
@@ -235,25 +235,25 @@
     feature.href=link(p);
     $('small',feature).textContent=p.kind;
     $('strong',feature).textContent=p.title;
+    $('#count').textContent=(i+1)+' of '+covers.length;
     [...scenes.children].forEach((el,n)=>el.setAttribute('aria-pressed',String(n===i)));
   }
   // Trace one stepped edge across the incoming picture. The seven panels
   // share a single scene and the same coordinate space, even during rotation.
+  function panes(progress,direction){
+    const anchor=direction>0?100:0,points=['0% '+anchor+'%'];
+    for(let n=0;n<7;n++){
+      const t=clamp((662*progress-44*Math.abs(n-3))/530);
+      const y=(anchor-direction*100*t*t*(3-2*t)).toFixed(3)+'%';
+      points.push(n*100/7+'% '+y,(n+1)*100/7+'% '+y);
+    }
+    points.push('100% '+anchor+'%');
+    return 'polygon('+points.join(',')+')';
+  }
   const shutters=new Map();
   function keyframes(direction){
     if(shutters.has(direction))return shutters.get(direction);
-    const anchor=direction>0?100:0;
-    const frames=Array.from({length:41},(_,step)=>{
-      const points=['0% '+anchor+'%'];
-      for(let n=0;n<7;n++){
-        const t=clamp((662*step/40-44*Math.abs(n-3))/530);
-        const eased=t*t*(3-2*t);
-        const y=(anchor-direction*100*eased).toFixed(3)+'%';
-        points.push(n*100/7+'% '+y,(n+1)*100/7+'% '+y);
-      }
-      points.push('100% '+anchor+'%');
-      return {clipPath:'polygon('+points.join(',')+')'};
-    });
+    const frames=Array.from({length:41},(_,step)=>({clipPath:panes(step/40,direction)}));
     shutters.set(direction,frames);
     return frames;
   }
@@ -317,12 +317,9 @@
     if(!isReduced())feature.animate([{opacity:.35,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:320,easing:'ease-out'});
   }
   covers.forEach((p,i)=>{
-    const b=document.createElement('button');
-    b.setAttribute('aria-label','Show '+p.title);
-    b.innerHTML='<img alt="" draggable="false" src="'+path(p.photos[0][0]+'-thumb')+'">';
+    const b=scenes.children[i];
     b.onclick=()=>change(i);
     for(const type of ['pointerenter','pointerdown','focus'])b.addEventListener(type,()=>warm(i),{passive:true});
-    scenes.append(b);
   });
   select(0);
   document.addEventListener('keydown',e=>{
@@ -331,8 +328,8 @@
     if(scenes.contains(e.target))scenes.children[requested].focus({preventScroll:true});
   });
   let touch;
-  $('#home').addEventListener('touchstart',e=>{touch=e.touches.length===1?e.touches[0]:null;},{passive:true});
-  $('#home').addEventListener('touchend',e=>{
+  $('#cover').addEventListener('touchstart',e=>{touch=e.touches.length===1?e.touches[0]:null;},{passive:true});
+  $('#cover').addEventListener('touchend',e=>{
     if(!touch)return;
     const x=e.changedTouches[0].clientX-touch.clientX,y=e.changedTouches[0].clientY-touch.clientY;
     if(Math.abs(x)>48&&Math.abs(x)>Math.abs(y)*1.8)change(requested+(x>0?-1:1));
@@ -347,8 +344,8 @@
   const workHash=()=>category==='All work'?'#work':'#work/'+slug(category);
   let mode='grid',category='All work',list=projects;
   const ratio=p=>dimensions[p.photos[0][0]][0]/dimensions[p.photos[0][0]][1];
-  function rows(){
-    const queue=[...list],result=[];
+  function rows(items){
+    const queue=[...items],result=[];
     while(queue.length){
       const row=[queue.shift()];
       if(compact.matches){
@@ -365,32 +362,75 @@
     modes.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
     $$('button',choices).forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===category)));
     directory.className=mode;
-    const entry=(p,media)=>`<a class="entry" href="${link(p)}" style="--ratio:${ratio(p)}">${media}<span>${p.title}</span><small>${p.kind}</small></a>`;
-    directory.innerHTML=mode==='grid'?rows().map(row=>{
+    if(mode==='grid')fillGrid(directory,list);
+    else directory.innerHTML=list.map(p=>entry(p,'<img width="82" height="56" alt="" src="'+path(p.photos[0][0]+'-thumb')+'">')).join('');
+  }
+  function entry(p,media){
+    return `<a class="entry" href="${link(p)}" style="--ratio:${ratio(p)}">${media}<span>${p.title}</span><small>${p.kind}</small></a>`;
+  }
+  function fillGrid(el,items){
+    el.innerHTML=rows(items).map(row=>{
       const total=row.reduce((sum,p)=>sum+ratio(p),0);
-      return '<div class="spread">'+row.map(p=>entry(p,picture(p.photos[0],Math.ceil(93*ratio(p)/total)+'vw'))).join('')+'</div>';
-    }).join(''):list.map(p=>entry(p,'<img width="82" height="56" alt="" src="'+path(p.photos[0][0]+'-thumb')+'">')).join('');
+      return '<div class="spread">'+row.map(p=>entry(p,picture(p.photos[0],Math.ceil(100*ratio(p)/total)+'vw'))).join('')+'</div>';
+    }).join('');
   }
   function refreshWork(){
     displayWork();
     if(!isReduced())directory.animate([{opacity:.3,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:210,easing:'cubic-bezier(.22,1,.36,1)'});
   }
-  compact.addEventListener('change',()=>{if(ready&&mode==='grid')displayWork();});
+  compact.addEventListener('change',()=>{
+    if(ready&&mode==='grid')displayWork();
+    if(furnished)fillGrid($('#picks'),picks);
+  });
   modes.forEach(b=>b.onclick=()=>{
     if (mode===b.dataset.mode) return;
     mode=b.dataset.mode;refreshWork();
   });
   for(const kind of kinds) {
     const b=document.createElement('button');
-    b.textContent=kind;b.className='line-btn';choices.append(b);
+    b.textContent=kind;choices.append(b);
     b.onclick=()=>{
       if(category===kind)return;
       category=kind;
       // Each discipline has its own address, so it can be shared.
       history.replaceState(history.state,'',workHash());
       refreshWork();
+      const top=scrollY+directory.getBoundingClientRect().top-$('.toolbar').offsetHeight-header.offsetHeight*(compact.matches?0:1);
+      if(scrollY>top)window.scrollTo({top,behavior:'instant'});
       b.scrollIntoView({block:'nearest',inline:'center',behavior:isReduced()?'instant':'smooth'});
     };
+  }
+
+  // The rest of the home page. Its photographs wait until the cover has loaded.
+  const find=id=>projects.find(p=>p.id===id);
+  const picks=['stone','steelwall','ocean','mural'].map(find);
+  const panels=[['canopy','50% 60%'],['palace','50% 60%'],['portrait','50% 40%'],['leaf','50% 40%'],['colour','50% 30%']];
+  let furnished=false;
+  function furnish(){
+    if(furnished)return;
+    furnished=true;
+    $$('#home [data-photo]').forEach((el,i,all)=>{
+      const name=el.dataset.photo,first=all.findIndex(o=>o.dataset.photo===name)===i;
+      const alt=[...projects,...making.map(m=>({photos:m[2]}))].flatMap(p=>p.photos).find(p=>p[0]===name)[1];
+      el.innerHTML=picture([name,first?alt:''],el.dataset.sizes);
+    });
+    $('#panels').innerHTML=panels.map(([id,pos])=>{
+      const p=find(id);
+      return `<a href="#work/${slug(p.kind)}" style="--pos:${pos}">${picture([p.photos[0][0],''],'(max-width:960px) 120vw, 60vw')}<strong>${p.kind}</strong></a>`;
+    }).join('');
+    fillGrid($('#picks'),picks);
+  }
+  // The page scroll raises the panels from the scaffold to the finished stage.
+  const revealEl=$('#reveal'),lit=$('.lit',revealEl);
+  let shown=-1;
+  function syncReveal(){
+    if($('#home').hidden)return;
+    const box=revealEl.getBoundingClientRect(),room=box.height-innerHeight;
+    let t=clamp((-box.top/Math.max(1,room)-.12)/.62);
+    if(isReduced())t=t<.5?0:1;
+    if(t===shown)return;
+    shown=t;
+    lit.style.clipPath=t===1?'none':panes(t,1);
   }
 
   // Carry one photograph from the page being left to the page being opened.
@@ -426,10 +466,10 @@
     const gateway=p.id==='mahakumbh';
     $('#project').innerHTML=`
       <a class="line-btn back" href="${workHash()}"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>${category}</a>
-      <div class="lead ${gateway?'gateway':''}"><div><p class="eyebrow">${p.kind}</p><h1>${p.title}</h1>
+      <div class="lead ${gateway?'gateway':''}"><div><h1>${p.title}</h1><p class="kind">${p.kind}</p>
       ${gateway?'<p class="deva" lang="hi">महाकुंभ</p>':''}</div><p>${p.description}</p></div>
       <div id="frames"></div>
-      <a class="next" href="${link(next)}"><span class="eyebrow">Next project</span><strong>${next.title}</strong>${picture(next.photos[0],'(max-width:700px) 92vw, 34vw')}</a>`;
+      <a class="next" href="${link(next)}"><span>Next project</span><strong>${next.title}</strong>${picture(next.photos[0],'(orientation:portrait) 120vh, 100vw')}</a>`;
     mountPhotos($('#frames'),p.photos);
     if(!isReduced()&&!morphing){
       const frame=$('#frames picture');
@@ -452,8 +492,8 @@
       const digits=phone.replace(/\D/g,'');
       const chat='https://wa.me/'+digits+'?text='+encodeURIComponent('Hello, I would like to discuss a project.');
       return `<div class="phone"><a href="tel:+${digits}">${phone}</a>
-      <div class="tail"><a class="action" href="${chat}" rel="noopener" target="_blank">WhatsApp</a><a class="line-btn" href="tel:+${digits}">Call</a>
-      <button class="line-btn" data-copy="${phone}">Copy number</button></div></div>`;
+      <div class="tail"><a class="action" href="${chat}" rel="noopener" target="_blank">WhatsApp</a><a class="action ghost" href="tel:+${digits}">Call</a>
+      <button class="action ghost" data-copy="${phone}">Copy</button></div></div>`;
     }).join('')+'<a class="line-btn" href="https://www.instagram.com/abhinavcreations/" target="_blank" rel="noopener">@abhinavcreations</a>';
     mountPhotos($('#art'),[['contact-art','Cow and calf beneath a tree, sculptural relief']]);
     let timer;
@@ -465,22 +505,17 @@
     });
   }
 
-  const home=$('#home'),work=$('#work'),header=$('header');
+  const home=$('#home'),header=$('header'),dock=$('nav'),cover=$('#cover');
   let previous, returnPosition=0, ready=false;
   function catalogue(){
     if(ready)return;
     ready=true;
     displayWork();
-    $('.teaser').innerHTML=picture(['process-7','Crew painting the stage'],'26vw');
   }
   function syncHeader(){
     if(home.hidden)return;
-    const onCover=home.getBoundingClientRect().bottom>header.offsetHeight;
-    const state=onCover?'home':'work';
-    if(document.body.dataset.page!==state)document.body.dataset.page=state;
-    header.classList.toggle('raised',onCover&&scrollY>24);
-    const a=$('nav a');
-    if(onCover)a.removeAttribute('aria-current');else if(!a.hasAttribute('aria-current'))a.setAttribute('aria-current','page');
+    document.body.classList.toggle('on-cover',cover.getBoundingClientRect().bottom>header.offsetHeight);
+    syncReveal();
   }
   function system(){
     mountPhotos($('#sample-photo'),projects[3].photos);
@@ -493,39 +528,37 @@
     const [page,id]=location.hash.slice(1).split('/');
     const item=page==='project'&&projects.find(p=>p.id===id);
     const key=item?'project':['work','studio','contact','system'].includes(page)?page:'home';
-    const front=key==='home'||key==='work';
+    const section=$('#'+key);
     if(key==='work'){
       const kind=kinds.find(k=>slug(k)===id)||'All work';
       if(kind!==category){category=kind;if(ready)displayWork();}
+      catalogue();
     }
-    $('#enquire').hidden=key==='contact'||key==='system';
-    $('#enquire-chat').href='https://wa.me/919149087019?text='+encodeURIComponent(item?
-      `Hello, I saw ${item.title} on your website and would like to discuss a project.`:'Hello, I would like to discuss a project.');
-    const local=front&&previous&&!home.hidden;
-    const section=$('#'+key);
-    $$('main>section').forEach(el=>el.hidden=el!==section&&!(front&&(el===home||el===work)));
-    document.body.classList.toggle('front',front);
+    if(key==='home'&&(restore||previous))furnish();
+    $$('main>section').forEach(el=>el.hidden=el!==section);
     document.body.dataset.page=key;
+    document.body.classList.toggle('on-cover',key==='home');
+    $('#enquire').hidden=key==='contact'||key==='system';
+    $$('[data-chat]').forEach(a=>a.href='https://wa.me/919149087019?text='+encodeURIComponent(item?
+      `Hello, I saw ${item.title} on your website and would like to discuss a project.`:'Hello, I would like to discuss a project.'));
     $$('nav a').forEach(a=>{
       if(a.hash==='#'+(item?'work':key))a.setAttribute('aria-current','page');
       else a.removeAttribute('aria-current');
     });
-    if(front&&(key==='work'||restore))catalogue();
     if(item)project(item);
     if(key==='studio')studio();
     if(key==='contact')contact();
     if(key==='system')system();
     document.title=key==='home'?'Abhinav Creations | Design, Art, Production':
       (item?item.title:key[0].toUpperCase()+key.slice(1))+' | Abhinav Creations';
-    const start=key==='work'?home.offsetHeight-header.offsetHeight:0;
-    let y=restore&&history.state?.y!=null?history.state.y:start;
-    if(!restore&&previous==='project'&&key==='work'&&returnPosition)y=returnPosition;
+    let y=restore&&history.state?.y||0;
+    if(!restore&&previous==='project'&&key==='work')y=returnPosition;
     if(previous){
       section.tabIndex=-1;section.focus({preventScroll:true});
-      if(!local&&!isReduced()&&!morphing)section.animate([{opacity:.4,transform:'translateY(12px)'},{opacity:1,transform:'none'}],{duration:320,easing:'cubic-bezier(.22,1,.36,1)'});
+      if(!isReduced()&&!morphing&&previous!==key)section.animate([{opacity:.4,transform:'translateY(12px)'},{opacity:1,transform:'none'}],{duration:320,easing:'cubic-bezier(.22,1,.36,1)'});
     }
-    window.scrollTo({top:y,behavior:local&&!restore&&!isReduced()?'smooth':'instant'});
-    if(front)syncHeader();
+    window.scrollTo({top:y,behavior:previous===key&&!restore&&!item&&!isReduced()?'smooth':'instant'});
+    syncHeader();
     previous=key;
   }
   history.scrollRestoration='manual';
@@ -535,8 +568,7 @@
     e.preventDefault();
     const current=location.hash;
     if(a.classList.contains('skip')){$('#content').focus();return;}
-    if(a.matches('nav a,.browse'))returnPosition=0;
-    if(!home.hidden&&a.hash.startsWith('#project/'))returnPosition=a.closest('#directory')?scrollY:0;
+    if(!a.closest('#project'))returnPosition=a.closest('#directory')?scrollY:0;
     if(a.hash!==location.hash){
       history.replaceState({y:scrollY},'',location.href);
       history.pushState({},'',a.hash);
@@ -571,14 +603,12 @@
     if(resume)history.replaceState({y:place.y},'');
   } catch {}
   route(resume);
-  work.addEventListener("focusin",catalogue,{once:true});
-  // Keep the collection out of the network queue until it approaches the viewport.
-  const below=new IntersectionObserver(entries=>{
-    if(!entries.some(e=>e.intersectionRatio>0))return;
-    catalogue();
-    below.disconnect();
-  },{threshold:.001});
-  below.observe(work);
+  // Furnish below the cover once it has loaded, or at the first scroll.
+  const later=()=>setTimeout(furnish,0);
+  if(document.readyState==='complete')later();else addEventListener('load',later,{once:true});
+  addEventListener('scroll',furnish,{once:true,passive:true});
+  // The dock steps aside for the engraving at the end of each page.
+  new IntersectionObserver(([e])=>dock.classList.toggle('away',e.isIntersecting),{threshold:.35}).observe($('.foot-monument'));
   if(!isReduced()&&previous==='home'){
     $('.scene h1').animate([{transform:'translateY(12%)',opacity:.5},{transform:'none',opacity:1}],{duration:650,easing:'cubic-bezier(.22,1,.36,1)'});
   }
