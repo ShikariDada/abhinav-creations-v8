@@ -185,7 +185,7 @@
       const sheet=new Promise(done=>{css.onload=css.onerror=done;});
       js.onload=()=>sheet.then(resolve);
       js.onerror=()=>{kit=null;reject(new Error('Viewer unavailable'));};
-      $('link[href="styles.css"]').before(css);
+      $('link[href^="styles.css"]').before(css);
       document.head.append(js);
     });
     return kit;
